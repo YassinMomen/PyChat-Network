@@ -1,47 +1,46 @@
-import threading 
 import socket
+import threading
+
+ser = socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+ser.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+port = 12345
 host = socket.gethostname()
-port = 8888
-server_address = (host, port)
+add = (host, port)
+ser.bind(add)
+ser.listen(100)
+client_names = []
+clients = []
+def broadcast(msg):
+    for client in clients:
+        client.send(msg.encode())
 
-server= socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-server.bind(server_address)
-server.listen(50)
-clients=[]
-nickNames=[]
-
-def handle():
-    while True :
-        client,address=server.accept()
-        client.send('NICK'.encode())
-        nickName=client.recv(1024).decode()
-        clients.append(client)
-        nickNames.append(nickName)
-        message_welcome=f'{nickName} Join the chat room'
-
-        broadCast(message_welcome)
-        reciveThread=threading.Thread(target=recive,args=(client,))
-        reciveThread.start()
-
-def broadCast(msg):
-    for cli in clients:
-        cli.send(msg.encode())
-    return
-
-def recive(cli):
-    while True :
+def client_handler(client):
+    while True:
         try:
-            msg = cli.recv(1024).decode()
-           # print(f"server received: {msg}")
-            broadCast(msg) 
+            msg = client.recv(1024).decode()
+            if not msg:
+                break
+            broadcast(msg)
         except:
-            index = clients.index(cli)
-            name = nickNames[index]
-            clients.remove(cli)
-            nickNames.pop(index) 
-            cli.close()
-            broadCast(f'{name} left the chat!')
+            idx = clients.index(client)
+            client.close()
+            clients.remove(client)
+
+            broadcast(f'{client_names[idx]} left the chat')
+            client_names.remove(client_names[idx])
             break
 
-handle()
+def receive() :
+    while True:
+        conn,add=ser.accept()
+        conn.sendall('NICK'.encode())
+        nick_name=conn.recv(1024).decode()
+        clients.append(conn)
+        client_names.append(nick_name)
+        broadcast(f'{nick_name} joined Chat \n')
+        client_thread = threading.Thread(target=client_handler,args=(conn,))
+        client_thread.start()
+receive()
+
+
+
